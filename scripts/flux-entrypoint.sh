@@ -135,8 +135,8 @@ prepare_files() {
     if [ -f "${m}/BepInEx/config/BepInEx.cfg" ]; then
       flux_log "BepInEx.cfg: $(python3 /opt/flux/flux-bepinex-cfg.py "${m}/BepInEx/config/BepInEx.cfg" 2>&1)"
     fi
-    cp -r "${m}/BepInEx" "${s}/BepInEx"
-    [ -d "${m}/dotnet" ] && cp -r "${m}/dotnet" "${s}/dotnet"
+    cp -R "${m}/BepInEx" "${s}/BepInEx"
+    [ -d "${m}/dotnet" ] && cp -R "${m}/dotnet" "${s}/dotnet"
     [ -f "${m}/doorstop_config.ini" ] && cp "${m}/doorstop_config.ini" "${s}/doorstop_config.ini"
     [ -f "${m}/winhttp.dll" ] && cp "${m}/winhttp.dll" "${s}/winhttp.dll"
     export WINEDLLOVERRIDES="winhttp=n,b"
@@ -158,7 +158,7 @@ interop_sync_loop() {
     h="${S}/interop/assembly-hash.txt"
     if [ -d "${M}" ] && [ -f "${h}" ] && ! cmp -s "${h}" "${M}/interop/assembly-hash.txt"; then
       rm -rf "${M}/.i" "${M}/.u"
-      if cp -r "${S}/interop" "${M}/.i" && cp -r "${S}/unity-libs" "${M}/.u"; then
+      if cp -R "${S}/interop" "${M}/.i" && cp -R "${S}/unity-libs" "${M}/.u"; then
         rm -rf "${M}/interop" "${M}/unity-libs"
         mv "${M}/.i" "${M}/interop" && mv "${M}/.u" "${M}/unity-libs"
         flux_log "BepInEx interop assemblies saved to the mods volume; later starts reuse them"
