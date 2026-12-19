@@ -18,7 +18,7 @@ the one signal it saves on, and a finished generation is followed by the next on
 ```bash
 ./tests/test-flux.sh
 docker build -t vrising-server-flux:local .
-docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh tests/*.sh
+docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh tests/*.sh tests/image/*.sh
 ./tests/test-image.sh                                  # the Steam update path in the built image, stand-in SteamCMD
 ```
 
@@ -65,6 +65,8 @@ docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.s
   `appmanifest` kept as `.pre-fresh`, put back if the install does not finish or at the next start after a stop). The
   retry's wipe of `steamapps` spares `.pre-fresh`. The generic retry (wipe `steamapps`, then `validate`) is unchanged for
   other failures, and still loses the build's record; before the 0x6 path it also got past 0x6 only by re-hashing the install.
+  `steamcmd | tee` runs in the FOREGROUND: a stop during a real download is handled only after it returns (Flux's 10 s
+  SIGKILLs it first; the next start restores `.pre-fresh`). The stop tests pass only because the stand-in exits after 3 s.
 - **`/entrypoint.sh` is a compatibility symlink.** Hub specs made for the previous image carry
   `commands` ending in `exec /entrypoint.sh`; removing it breaks those apps.
 - **Flux stops a container with Docker's default 10 seconds** (FluxOS sets no StopTimeout).

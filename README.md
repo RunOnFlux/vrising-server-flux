@@ -61,6 +61,9 @@ Measured on a real server, and the reason this image exists:
   one, and SteamCMD updates the installed build from its manifest, so SteamCMD's depot cache is kept on the install
   volume (`flux-steam/depotcache`). An update that still ends `state is 0x6` is done once as a new install over the
   files, without `validate`; the build's `appmanifest` is kept aside and put back if that does not finish.
+  SteamCMD runs in the foreground, so a stop that arrives during a download is handled only after it returns;
+  Flux's 10 s then SIGKILLs a real download, and the kept-aside record is restored at the next start. The image
+  tests see a clean stop only because their stand-in SteamCMD exits after 3 s.
 - **A stop in the first seconds after the world loads writes no save.** The log shows
   `SaveOnExit() - Finalizing` without `Saving the world on exit!`. Nothing has been played yet at
   that point, so nothing is lost; stopped after its first autosave, the server always saved.
@@ -73,7 +76,7 @@ starts the next generation: SteamCMD update, then the server. The container stay
 ```bash
 ./tests/test-flux.sh                                         # pure logic, the cfg fixer, RCON against a fake server
 docker build -t vrising-server-flux:local .
-docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh tests/*.sh
+docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh tests/*.sh tests/image/*.sh
 ./tests/test-image.sh                                        # the Steam update path in the built image (stand-in SteamCMD)
 ```
 

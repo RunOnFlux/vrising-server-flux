@@ -41,7 +41,7 @@ jobs:
 
       # Pinned, so "shellcheck is clean on my machine" means the same thing here.
       - name: Shellcheck
-        run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh tests/*.sh .github/ci/*.sh
+        run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh tests/*.sh tests/image/*.sh .github/ci/*.sh
 
       - name: Unit tests
         run: ./tests/test-flux.sh

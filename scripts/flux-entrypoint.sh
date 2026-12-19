@@ -122,7 +122,9 @@ update_server() {
       # Steam's state is wiped, as before, but a .pre-fresh (kept by the 0x6 path above) is spared:
       # the end of this function puts it back. A failure that is not a 0x6 loses the record, as it always did.
       find "${s}/steamapps" -mindepth 1 -maxdepth 1 ! -name '*.pre-fresh' -exec rm -rf {} + 2>/dev/null
-      sleep 5
+      # Background + wait: bash runs a trap only after a foreground command ends.
+      sleep 5 &
+      wait $!
     fi
   done
   # The install over the top did not finish: put the old build's record back, so the next start

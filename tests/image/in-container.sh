@@ -161,10 +161,13 @@ check "without starting the server" "0" "$(grep -c 'starting the server' /tmp/en
 check "and keeps the build's record" "300" "$(build)"
 # The same, but the container was killed: only .pre-fresh is left, and the next start puts it back.
 mv -f "${acf}" "${acf}.pre-fresh"
-echo 300 >/tmp/standin-build
+# Steam is now on build 400: only the restored record of build 300 makes the stand-in refuse its
+# manifest (no record, and it would install 400 in one call).
+echo 400 >/tmp/standin-build
 start_once /tmp/entry6.log
-check "after a kill the next start restores the record" "300" "$(build)"
-check "and goes on without a second call" "1" "$(wc -l </tmp/steamcmd-calls)"
+check "after a kill the next start restores the record and updates from it" "400" "$(build)"
+check "in two SteamCMD calls (the refused one, then the install over the top)" "2" "$(wc -l </tmp/steamcmd-calls)"
+check "the log names the restored build as refused" "1" "$(grep -c 'Steam refused the manifest of build 300' /tmp/entry6.log)"
 
 # A stop during the FIRST install (no files yet) is a stop too, not a failure to prepare the server.
 rm -rf "${srv:?}"/*

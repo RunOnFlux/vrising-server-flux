@@ -70,7 +70,7 @@ RUN chmod 0755 /opt/flux/*.sh /opt/flux/*.py && \
 # against 2 s warm (measured 2026-09-27), and the weekly rebuild keeps it current.
 # The Wine prefix is NOT baked in: Wine 10 copies its DLLs into it, 1.4 GB on every node's pull
 # to save the 19 s the supervisor spends creating it on a container's first start.
-RUN steamcmd +quit >/dev/null 2>&1; test -d /root/.local/share/Steam
+RUN steamcmd +quit >/dev/null 2>&1; test -d /root/.local/share/Steam && test -d /root/Steam/logs
 
 # Wine's own debug channels are noise in the app log (every missing window driver, every
 # unimplemented call); the game's log is what is worth reading.
