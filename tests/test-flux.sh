@@ -58,6 +58,29 @@ check "a crash is counted" "0" "$(status flux_restart_counts 'the server ended o
 check "keeps the newest" $'c\nd' "$(flux_logs_to_prune 2 a b c d)"
 check "nothing to prune" "" "$(flux_logs_to_prune 5 a b c)"
 
+# --- Steam: the depot cache and a refused manifest ---------------------------------------------
+st="$(mktemp -d)"
+denial="[2026-12-19 02:04:52] CDepotDownloadMgr::BYldRequestDepotManifest(App: 1829350, Depot: 1829351, Manifest: 992661325890226997, branch: ): Failed to get manifest request code, 'Access Denied'"
+check "a refused manifest of the app is seen" "0" "$(status flux_manifest_denied 1829350 <<<"${denial}")"
+check "one of another app is not" "1" "$(status flux_manifest_denied 228980 <<<"${denial}")"
+check "a failure without the refusal is not" "1" "$(status flux_manifest_denied 1829350 <<<"[x] AppID 1829350 update canceled : Failed downloading 1 manifests (No connection)")"
+check "an empty log is not" "1" "$(status flux_manifest_denied 1829350 </dev/null)"
+mkdir -p "${st}/steam/depotcache"
+echo m >"${st}/steam/depotcache/1829351_1.manifest"
+check "the depot cache is linked to the install volume" "0" "$(status flux_link_depotcache "${st}/steam/depotcache" "${st}/srv/flux-steam/depotcache")"
+check "as a link" "${st}/srv/flux-steam/depotcache" "$(readlink "${st}/steam/depotcache")"
+check "keeping the manifests it held" "m" "$(cat "${st}/srv/flux-steam/depotcache/1829351_1.manifest")"
+check "linking again changes nothing" "0" "$(status flux_link_depotcache "${st}/steam/depotcache" "${st}/srv/flux-steam/depotcache")"
+rm -rf "${st}/steam"
+check "a new container's missing cache is linked too" "0" "$(status flux_link_depotcache "${st}/steam/depotcache" "${st}/srv/flux-steam/depotcache")"
+check "and finds the manifests on the volume" "m" "$(cat "${st}/steam/depotcache/1829351_1.manifest")"
+check "the size of a missing file is 0" "0" "$(flux_file_size "${st}/none")"
+check "the size of a file" "2" "$(flux_file_size "${st}/srv/flux-steam/depotcache/1829351_1.manifest")"
+printf '"AppState"\n{\n\t"appid"\t\t"1829350"\n\t"buildid"\t\t"123"\n}\n' >"${st}/a.acf"
+check "the installed build is read from the appmanifest" "123" "$(flux_installed_build "${st}/a.acf")"
+check "the default Steam folder is ~/Steam (Ubuntu's steamcmd)" "/home/x/Steam" "$(env -u FLUX_STEAM_HOME -u FLUX_STEAM_CONTENT_LOG HOME=/home/x bash -c 'source scripts/flux-lib.sh; echo "${FLUX_STEAM_HOME}"')"
+rm -rf "${st}"
+
 # --- BepInEx.cfg -------------------------------------------------------------------------------
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"; kill "${fake_pid:-}" 2>/dev/null' EXIT

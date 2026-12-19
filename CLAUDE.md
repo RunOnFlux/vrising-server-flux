@@ -19,6 +19,7 @@ the one signal it saves on, and a finished generation is followed by the next on
 ./tests/test-flux.sh
 docker build -t vrising-server-flux:local .
 docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh tests/*.sh
+./tests/test-image.sh                                  # the Steam update path in the built image, stand-in SteamCMD
 ```
 
 ## The files
@@ -56,6 +57,14 @@ docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.s
   restart depend on an RCON reply.
 - **No `validate` on the first SteamCMD attempt** (143 s vs 27 s per start); retries validate.
   Don't put it back unconditionally: every daily restart pays it.
+- **Steam refuses an anonymous login the manifest of any build but the public one**, and SteamCMD needs the installed
+  build's manifest to update from it. SteamCMD's home on this image is `~/Steam` (Ubuntu's `steamcmd` package as root,
+  NOT `~/.local/share/Steam`; measured with a real `app_update 90`), so its `depotcache` is a link to
+  `$FLUX_SERVER_DIR/flux-steam/depotcache` (`flux_link_depotcache`): it lives as long as the install it describes. An
+  update that still ends `state is 0x6` is retried once as a new install over the files, without `validate` (the
+  `appmanifest` kept as `.pre-fresh`, put back if the install does not finish or at the next start after a stop). The
+  retry's wipe of `steamapps` spares `.pre-fresh`. The generic retry (wipe `steamapps`, then `validate`) is unchanged for
+  other failures, and still loses the build's record; before the 0x6 path it also got past 0x6 only by re-hashing the install.
 - **`/entrypoint.sh` is a compatibility symlink.** Hub specs made for the previous image carry
   `commands` ending in `exec /entrypoint.sh`; removing it breaks those apps.
 - **Flux stops a container with Docker's default 10 seconds** (FluxOS sets no StopTimeout).

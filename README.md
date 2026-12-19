@@ -57,6 +57,10 @@ Measured on a real server, and the reason this image exists:
 - **RCON answers before the world has loaded**, and in that window `shutdown` fails with
   `no ServerTime component found`. A warning that cannot be sent is logged and the restart goes
   ahead anyway.
+- **Game updates survive a new container.** Steam refuses an anonymous login the manifest of any build but the public
+  one, and SteamCMD updates the installed build from its manifest, so SteamCMD's depot cache is kept on the install
+  volume (`flux-steam/depotcache`). An update that still ends `state is 0x6` is done once as a new install over the
+  files, without `validate`; the build's `appmanifest` is kept aside and put back if that does not finish.
 - **A stop in the first seconds after the world loads writes no save.** The log shows
   `SaveOnExit() - Finalizing` without `Saving the world on exit!`. Nothing has been played yet at
   that point, so nothing is lost; stopped after its first autosave, the server always saved.
@@ -70,6 +74,7 @@ starts the next generation: SteamCMD update, then the server. The container stay
 ./tests/test-flux.sh                                         # pure logic, the cfg fixer, RCON against a fake server
 docker build -t vrising-server-flux:local .
 docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.sh tests/*.sh
+./tests/test-image.sh                                        # the Steam update path in the built image (stand-in SteamCMD)
 ```
 
 CI (`.github/workflows/build.yml`) runs the tests on every push and pull request, and publishes

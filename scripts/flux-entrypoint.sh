@@ -68,8 +68,9 @@ trap term_handler TERM INT
 # so a server moved onto this image starts from the files it already has.
 # ---------------------------------------------------------------------------------------------
 
+# Returns 0 (the server files are usable), 1 (they are not) or 2 (a stop arrived: nothing to start).
 update_server() {
-  local branch_args attempt validate
+  local branch_args attempt validate seen fresh=0 refused acf="${s}/steamapps/appmanifest_${FLUX_STEAM_APP}.acf"
   if [ -n "${SKIP_UPDATE:-}" ] && [ -f "${s}/VRisingServer.exe" ]; then
     flux_log "SKIP_UPDATE is set: not updating the server files"
     return 0
@@ -79,22 +80,57 @@ update_server() {
     return 1
   fi
   flux_log "updating the server from Steam (app ${FLUX_STEAM_APP}, branch ${STEAM_BRANCH})"
+  if ! flux_link_depotcache "${FLUX_STEAM_HOME}/depotcache" "${s}/flux-steam/depotcache"; then
+    flux_log "WARN could not keep SteamCMD's depotcache on the install volume"
+  fi
+  # A stop in the middle of a fresh install leaves the old build's record only as .pre-fresh.
+  if [ ! -f "${acf}" ] && [ -f "${acf}.pre-fresh" ] && [ -f "${s}/VRisingServer.exe" ]; then
+    cp -f "${acf}.pre-fresh" "${acf}"
+  fi
   # No `validate` on the first attempt. It re-hashes the whole 1.9 GB install on every start:
   # 143 s against 27 s without it, measured on the same install (2026-09-26), and a daily
   # restart paid it every day. An install that is actually broken fails the first attempt,
   # and every retry validates.
   validate=""
   for attempt in 1 2 3 4 5; do
+    [ "${terminating}" = "1" ] && break
+    seen="$(flux_file_size "${FLUX_STEAM_CONTENT_LOG}")"
     # shellcheck disable=SC2086  # branch_args is "" or "-beta <name>", validate "" or "validate"
     if steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir "${s}" +login anonymous \
-      +app_update "${FLUX_STEAM_APP}" ${branch_args} ${validate} +quit; then
+      +app_update "${FLUX_STEAM_APP}" ${branch_args} ${validate} +quit 2>&1 | tee /tmp/steamcmd.log; then
+      rm -f "${acf}.pre-fresh"
       return 0
     fi
-    validate="validate"
-    flux_log "WARN steamcmd failed (attempt ${attempt}/5); retrying in 5s with validate"
-    rm -rf "${s}/steamapps"
-    sleep 5
+    [ "${terminating}" = "1" ] && break
+    if grep -aqE "state is 0x6( |$)" /tmp/steamcmd.log && [ "${fresh}" = "0" ] && [ -f "${acf}" ]; then
+      # An update from build A to B needs A's depot manifests (the depotcache, kept on this volume
+      # above). When they are gone Steam does not hand an old manifest to an anonymous login, and
+      # neither a retry nor validate gets past it: only an install over the top without A's record
+      # does. Once per update, and without validate (the files are the old build's, not broken).
+      refused=""
+      if tail -c +"$((seen + 1))" "${FLUX_STEAM_CONTENT_LOG}" 2>/dev/null | flux_manifest_denied "${FLUX_STEAM_APP}"; then
+        refused=" (Steam refused the manifest of build $(flux_installed_build "${acf}"))"
+      fi
+      fresh=1
+      validate=""
+      [ -f "${acf}.pre-fresh" ] || cp -f "${acf}" "${acf}.pre-fresh"
+      rm -rf "${acf}" "${s}/steamapps/downloading" "${s}/steamapps/temp"
+      flux_log "WARN the installed build cannot be updated${refused}; updating as a new install over its files"
+    else
+      validate="validate"
+      flux_log "WARN steamcmd failed (attempt ${attempt}/5); retrying in 5s with validate"
+      # Steam's state is wiped, as before, but a .pre-fresh (kept by the 0x6 path above) is spared:
+      # the end of this function puts it back. A failure that is not a 0x6 loses the record, as it always did.
+      find "${s}/steamapps" -mindepth 1 -maxdepth 1 ! -name '*.pre-fresh' -exec rm -rf {} + 2>/dev/null
+      sleep 5
+    fi
   done
+  # The install over the top did not finish: put the old build's record back, so the next start
+  # updates from the build that is really installed.
+  if [ "${fresh}" = "1" ] && [ -f "${acf}.pre-fresh" ]; then
+    mkdir -p "${s}/steamapps" && cp -f "${acf}.pre-fresh" "${acf}"
+  fi
+  [ "${terminating}" = "1" ] && return 2
   # A server that already has its files can still run the build it has.
   if [ -f "${s}/VRisingServer.exe" ]; then
     flux_log "WARN could not update from Steam; starting the build already installed"
@@ -187,7 +223,8 @@ start_generation() {
   generation=$((generation + 1))
   rm -f "${FLUX_RESTART_MARKER}"
 
-  update_server || return 1
+  update_server
+  case $? in 0) ;; 2) return 2 ;; *) return 1 ;; esac
   # A stop that arrived during the Steam update: there is no world running to save, and
   # starting one now would only be killed mid-load.
   [ "${terminating}" = "1" ] && return 2
